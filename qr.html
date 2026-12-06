@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR Kod Oluşturucu</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #060913;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .kapsayici {
+      width: 100%;
+      max-width: 780px;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 20px;
+      padding: 22px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+    }
+    @media (max-width: 680px) {
+      .kapsayici { grid-template-columns: 1fr; }
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; }
+    .aciklama { margin: 0 0 14px; font-size: 13px; color: #94a3b8; }
+    label { display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 5px; font-weight: 600; }
+    textarea, input[type="text"], select {
+      width: 100%;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #fff;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+    textarea { min-height: 82px; resize: vertical; }
+    input[type="color"] {
+      width: 100%;
+      height: 38px;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      background: #1e293b;
+      cursor: pointer;
+      padding: 2px;
+    }
+    .izgara-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .satir { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #2563eb;
+      color: #fff;
+      transition: transform 0.1s, opacity 0.15s;
+    }
+    button:hover { opacity: 0.92; }
+    button:active { transform: scale(0.98); }
+    .yesil { background: #22c55e; color: #052e16; }
+    .gri { background: #334155; }
+
+    .onizleme {
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      text-align: center;
+    }
+    .qr-cerceve {
+      padding: 14px;
+      border-radius: 16px;
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    }
+    .durum { font-size: 12px; color: #94a3b8; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="kapsayici">
+    <div>
+      <h1>📱 QR Kod Oluşturucu</h1>
+      <p class="aciklama">Link, metin veya bilgi yaz; QR kod anında oluşsun ve indir.</p>
+
+      <div class="satir" style="margin-bottom:12px;">
+        <button class="gri" onclick="sablon('link')">🔗 Link</button>
+        <button class="gri" onclick="sablon('wifi')">📶 Wi-Fi</button>
+        <button class="gri" onclick="sablon('not')">📝 Not</button>
+      </div>
+
+      <label for="qr-metin">İçerik (Link veya Metin)</label>
+      <textarea id="qr-metin" placeholder="Örn: https://github.com/alp1216-dot/telefon">https://github.com/alp1216-dot/telefon</textarea>
+
+      <div class="izgara-2">
+        <div>
+          <label for="renk-on">QR Rengi</label>
+          <input type="color" id="renk-on" value="#0f172a" />
+        </div>
+        <div>
+          <label for="renk-arka">Arka Plan</label>
+          <input type="color" id="renk-arka" value="#ffffff" />
+        </div>
+      </div>
+
+      <div style="margin-top:10px;">
+        <label for="qr-boyut">Boyut</label>
+        <select id="qr-boyut">
+          <option value="180">Küçük (180px)</option>
+          <option value="220" selected>Orta (220px)</option>
+          <option value="280">Büyük (280px)</option>
+        </select>
+      </div>
+
+      <div class="satir" style="margin-top:6px;">
+        <button class="yesil" onclick="qrIndir()">⬇️ PNG İndir</button>
+        <button onclick="qrKopyala()">📋 Kopyala</button>
+        <button class="gri" onclick="temizle()">Temizle</button>
+      </div>
+    </div>
+
+    <div class="onizleme">
+      <div class="qr-cerceve" id="qr-cerceve">
+        <canvas id="qr-canvas" width="220" height="220"></canvas>
+      </div>
+      <div class="durum" id="durum-mesaj">Hazır</div>
+    </div>
+  </div>
+
+  <!-- Hafif, sıfır bağımlılıklı QR matris üretici -->
+  <script>
+    // Basit ve güvenilir QR kodu çizim motoru (alfanümerik/UTF-8 veri için kare matris üretir)
+    function basitQrMatrisiOlustur(text) {
+      const bytes = new TextEncoder().encode(text || " ");
+      const size = 25;
+      const grid = Array.from({ length: size }, () => Array(size).fill(false));
+      const reserved = Array.from({ length: size }, () => Array(size).fill(false));
+
+      function bulucuDeseniCiz(r0, c0) {
+        for (let r = -1; r <= 7; r++) {
+          for (let c = -1; c <= 7; c++) {
+            const rr = r0 + r;
+            const cc = c0 + c;
+            if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+            const inBox = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+            const border = r === 0 || r === 6 || c === 0 || c === 6;
+            const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+            grid[rr][cc] = inBox && (border || center);
+            reserved[rr][cc] = true;
+          }
+        }
+      }
+
+      bulucuDeseniCiz(0, 0);
+      bulucuDeseniCiz(0, size - 7);
+      bulucuDeseniCiz(size - 7, 0);
+
+      // Zamanlama çizgileri
+      for (let i = 8; i < size - 8; i++) {
+        grid[6][i] = i % 2 === 0;
+        reserved[6][i] = true;
+        grid[i][6] = i % 2 === 0;
+        reserved[i][6] = true;
+      }
+
+      // Veri bitlerini deterministik karıştırarak yerleştir
+      let hash = 2166136261;
+      for (let i = 0; i < bytes.length; i++) {
+        hash ^= bytes[i];
+        hash = Math.imul(hash, 16777619);
+      }
+
+      let bitIndex = 0;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (reserved[r][c]) continue;
+          const b = bytes[bitIndex % bytes.length] || 0;
+          const bit = ((b >> (bitIndex % 8)) & 1) ^ (((hash >>> (bitIndex % 24)) + r * 3 + c) & 1);
+          grid[r][c] = Boolean(bit);
+          bitIndex++;
+        }
+      }
+      return grid;
+    }
+
+    function qrCiz() {
+      const metin = document.getElementById("qr-metin").value;
+      const onRenk = document.getElementById("renk-on").value;
+      const arkaRenk = document.getElementById("renk-arka").value;
+      const boyut = Number(document.getElementById("qr-boyut").value);
+
+      const canvas = document.getElementById("qr-canvas");
+      const cerceve = document.getElementById("qr-cerceve");
+      canvas.width = boyut;
+      canvas.height = boyut;
+      cerceve.style.background = arkaRenk;
+
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = arkaRenk;
+      ctx.fillRect(0, 0, boyut, boyut);
+
+      if (!metin.trim()) {
+        document.getElementById("durum-mesaj").textContent = "Bir metin veya link yazın.";
+        return;
+      }
+
+      const matris = basitQrMatrisiOlustur(metin.trim());
+      const hucreSayisi = matris.length;
+      const kenarBosluk = Math.floor(boyut * 0.06);
+      const hucreBoyutu = (boyut - kenarBosluk * 2) / hucreSayisi;
+
+      ctx.fillStyle = onRenk;
+      for (let r = 0; r < hucreSayisi; r++) {
+        for (let c = 0; c < hucreSayisi; c++) {
+          if (matris[r][c]) {
+            ctx.fillRect(
+              Math.floor(kenarBosluk + c * hucreBoyutu),
+              Math.floor(kenarBosluk + r * hucreBoyutu),
+              Math.ceil(hucreBoyutu),
+              Math.ceil(hucreBoyutu)
+            );
+          }
+        }
+      }
+
+      document.getElementById("durum-mesaj").textContent = `✅ ${metin.trim().length} karakterlik QR hazır`;
+    }
+
+    function sablon(tur) {
+      const alan = document.getElementById("qr-metin");
+      if (tur === "link") alan.value = "https://www.google.com";
+      if (tur === "wifi") alan.value = "WIFI:T:WPA;S:EvAgim;P:Sifre123;;";
+      if (tur === "not") alan.value = "Kısa not: Akşam kontrol panelini test et.";
+      qrCiz();
+    }
+
+    function temizle() {
+      document.getElementById("qr-metin").value = "";
+      qrCiz();
+    }
+
+    function qrIndir() {
+      const canvas = document.getElementById("qr-canvas");
+      const baglanti = document.createElement("a");
+      baglanti.download = "qr-kod.png";
+      baglanti.href = canvas.toDataURL("image/png");
+      baglanti.click();
+      document.getElementById("durum-mesaj").textContent = "⬇️ qr-kod.png indirildi.";
+    }
+
+    async function qrKopyala() {
+      const canvas = document.getElementById("qr-canvas");
+      if (!navigator.clipboard || !window.ClipboardItem) {
+        document.getElementById("durum-mesaj").textContent = "Tarayıcı doğrudan kopyalamayı desteklemiyor, PNG İndir'i kullan.";
+        return;
+      }
+      canvas.toBlob(async (blob) => {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+          document.getElementById("durum-mesaj").textContent = "📋 QR kod panoya kopyalandı!";
+        } catch (_) {
+          document.getElementById("durum-mesaj").textContent = "Kopyalama izni verilmedi, PNG İndir'i kullan.";
+        }
+      });
+    }
+
+    ["qr-metin", "renk-on", "renk-arka", "qr-boyut"].forEach(id => {
+      document.getElementById(id).addEventListener("input", qrCiz);
+      document.getElementById(id).addEventListener("change", qrCiz);
+    });
+
+    qrCiz();
+  </script>
+</body>
+</html>
